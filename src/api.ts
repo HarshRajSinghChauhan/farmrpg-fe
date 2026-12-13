@@ -166,7 +166,14 @@ export function triggerCraftAction(
 export function updateSettings(
   apiBase: string,
   secret: string,
-  payload: { farmrpg_cookie?: string; user_agent?: string }
+  payload: {
+    farmrpg_cookie?: string;
+    user_agent?: string;
+    maintenance_enabled?: boolean;
+    maintenance_start?: string;
+    maintenance_end?: string;
+    maintenance_tz?: string;
+  }
 ): Promise<AppSettings> {
   return requestJson<AppSettings>(apiBase, "/api/settings", secret, {
     method: "PUT",

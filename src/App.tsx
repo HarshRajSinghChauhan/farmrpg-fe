@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Clock,
   Compass,
   Database,
   Fish,
@@ -50,6 +51,7 @@ import type {
   FishState,
   FullOverview,
   LogEntry,
+  MaintenanceStatus,
   PlantAction,
   PlantConfig,
   PlantState,
@@ -270,6 +272,15 @@ export function App() {
       }
     });
 
+    source.addEventListener("maintenance", (evt) => {
+      try {
+        const status = JSON.parse((evt as MessageEvent).data) as MaintenanceStatus;
+        setSettings((prev) => (prev ? { ...prev, maintenance_status: status } : prev));
+      } catch {
+        // ignore malformed event
+      }
+    });
+
     source.onopen = () => {
       setSseStatus("live");
       setErrorBanner(null);
@@ -420,6 +431,10 @@ export function App() {
   const handleSaveSession = async (payload: {
     farmrpg_cookie?: string;
     user_agent?: string;
+    maintenance_enabled?: boolean;
+    maintenance_start?: string;
+    maintenance_end?: string;
+    maintenance_tz?: string;
   }) => {
     const updated = await updateSettings(apiBase, secret, payload);
     setSettings(updated);
@@ -599,6 +614,29 @@ export function App() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-6xl space-y-4 px-3 py-4 pb-24 sm:space-y-6 sm:px-4 sm:py-6 md:px-6 md:pb-8">
+        {settings?.maintenance_status?.active && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-200 sm:px-4">
+            <span className="flex min-w-0 flex-1 items-center gap-2 break-words">
+              <Clock className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                <strong>Maintenance Break Active ({settings.maintenance_status.window_label}):</strong>{" "}
+                All workers are paused and will automatically resume from saved state at{" "}
+                <strong>
+                  {settings.maintenance_status.end} {settings.maintenance_status.tz_abbr}
+                </strong>
+                .
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="w-full rounded-lg bg-amber-500/20 px-3 py-2 text-center font-semibold text-amber-100 hover:bg-amber-500/30 cursor-pointer sm:w-auto sm:px-2.5 sm:py-1"
+            >
+              Schedule
+            </button>
+          </div>
+        )}
+
         {errorBanner && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-3 text-xs text-rose-200 sm:px-4">
             <span className="min-w-0 flex-1 break-words">{errorBanner}</span>

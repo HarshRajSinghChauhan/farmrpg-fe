@@ -21,6 +21,7 @@ const PHASE_STYLES: Record<ExploreState["phase"], string> = {
   exploring: "bg-violet-500/15 text-violet-300 border-violet-500/30",
   crafting: "bg-amber-500/15 text-amber-300 border-amber-500/30",
   held: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  maintenance: "bg-amber-500/15 text-amber-300 border-amber-500/30",
   paused: "bg-slate-500/20 text-slate-300 border-slate-500/30",
   idle: "bg-slate-700/40 text-slate-300 border-slate-600/40",
   error: "bg-rose-500/15 text-rose-300 border-rose-500/30",

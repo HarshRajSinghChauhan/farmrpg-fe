@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Clock,
   DollarSign,
+  Flame,
   Pause,
   Play,
   RotateCcw,
@@ -45,6 +46,8 @@ const PHASE_STYLES: Record<PlantState["phase"], string> = {
   planting: "bg-lime-500/15 text-lime-300 border-lime-500/30",
   harvesting: "bg-amber-500/15 text-amber-300 border-amber-500/30",
   selling: "bg-violet-500/15 text-violet-300 border-violet-500/30",
+  sacrificing: "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30",
+  maintenance: "bg-amber-500/15 text-amber-300 border-amber-500/30",
   paused: "bg-slate-500/20 text-slate-300 border-slate-500/30",
   idle: "bg-slate-700/40 text-slate-300 border-slate-600/40",
   error: "bg-rose-500/15 text-rose-300 border-rose-500/30",
@@ -82,6 +85,7 @@ export function TimerCard({
   }
 
   const sellTarget = state.sell_every_cycles > 0 ? state.sell_every_cycles : null;
+  const activeAutoAction = config.auto_action ?? state.auto_action ?? "sell";
 
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 shadow-xl sm:p-5">
@@ -151,7 +155,9 @@ export function TimerCard({
 
         <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px] sm:text-xs">
           <div className="min-w-0 rounded-lg bg-slate-900/90 px-1.5 py-2 sm:px-2">
-            <div className="truncate text-slate-400">Sell Progress</div>
+            <div className="truncate text-slate-400">
+              {activeAutoAction === "sacrifice" ? "Sacrifice Progress" : "Sell Progress"}
+            </div>
             <div className="mt-0.5 font-semibold text-white">
               {sellTarget ? `${state.cycle_count} / ${sellTarget}` : `${state.cycle_count} (Off)`}
             </div>
@@ -216,6 +222,16 @@ export function TimerCard({
         >
           <DollarSign className="h-3.5 w-3.5 text-violet-400" />
           Sell Now
+        </button>
+
+        <button
+          type="button"
+          disabled={busyAction !== null}
+          onClick={() => onAction("sacrifice_now")}
+          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-700 disabled:opacity-50 cursor-pointer sm:min-h-0"
+        >
+          <Flame className="h-3.5 w-3.5 text-fuchsia-400" />
+          Sacrifice Now
         </button>
 
         <button

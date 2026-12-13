@@ -17,6 +17,17 @@ function formatFriendlySeconds(sec: number): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
+function normalizePlantConfig(cfg: PlantConfig): PlantConfig {
+  return {
+    ...cfg,
+    auto_action: cfg.auto_action ?? "sell",
+    sacrifice_item: cfg.sacrifice_item ?? "",
+    sacrifice_qty: cfg.sacrifice_qty ?? cfg.sell_qty,
+    sacrifice_special: cfg.sacrifice_special ?? 0,
+    sacrifice_url_template: cfg.sacrifice_url_template ?? "",
+  };
+}
+
 export function ConfigForm({
   config,
   saving,
@@ -24,13 +35,14 @@ export function ConfigForm({
   onSave,
   onSyncStore,
 }: ConfigFormProps) {
-  const [draft, setDraft] = useState<PlantConfig>(config);
+  const normalizedConfig = useMemo(() => normalizePlantConfig(config), [config]);
+  const [draft, setDraft] = useState<PlantConfig>(normalizedConfig);
   const [recalcTimer, setRecalcTimer] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
-    setDraft(config);
-  }, [config]);
+    setDraft(normalizedConfig);
+  }, [normalizedConfig]);
 
   const presets: CropPreset[] = config.presets || [];
   const selectedPreset = useMemo(
@@ -46,21 +58,32 @@ export function ConfigForm({
       "buy_item_id",
       "buy_qty",
       "wait_seconds",
+      "auto_action",
       "sell_mode",
       "sell_item_id",
       "sell_qty",
       "sell_every_cycles",
+      "sacrifice_item",
+      "sacrifice_qty",
+      "sacrifice_special",
       "base_url",
       "buy_url_template",
       "plant_url_template",
       "harvest_url_template",
       "sell_url_template",
+      "sacrifice_url_template",
     ];
-    return keys.some((k) => draft[k] !== config[k]);
-  }, [draft, config]);
+    return keys.some((k) => draft[k] !== normalizedConfig[k]);
+  }, [draft, normalizedConfig]);
 
   const previewUrls = useMemo(() => {
     const base = (draft.base_url || "https://farmrpg.com/worker.php").trim().replace(/\/+$/, "");
+    const sacrificeItemRaw = (draft.sacrifice_item || "").trim() || (draft.crop_name || "").trim();
+    const sacrificeItem = encodeURIComponent(sacrificeItemRaw);
+    const cropName = encodeURIComponent((draft.crop_name || "").trim());
+    const sacrificeQty = String(draft.sacrifice_qty ?? draft.sell_qty);
+    const sacrificeSpecial = String(draft.sacrifice_special ?? 0);
+
     const replaceVars = (tpl: string, fallback: string) =>
       (tpl.trim() || fallback)
         .replaceAll("{base_url}", base)
@@ -69,7 +92,14 @@ export function ConfigForm({
         .replaceAll("{buy_qty}", String(draft.buy_qty))
         .replaceAll("{sell_item_id}", String(draft.sell_item_id))
         .replaceAll("{sell_qty}", String(draft.sell_qty))
-        .replaceAll("{wait_seconds}", String(draft.wait_seconds));
+        .replaceAll("{wait_seconds}", String(draft.wait_seconds))
+        .replaceAll("{crop_name}", cropName)
+        .replaceAll("{sacrifice_item}", sacrificeItem)
+        .replaceAll("{sacrifice_qty}", sacrificeQty)
+        .replaceAll("{sacrifice_special}", sacrificeSpecial)
+        .replaceAll("{item}", sacrificeItem)
+        .replaceAll("{amt}", sacrificeQty)
+        .replaceAll("{special}", sacrificeSpecial);
 
     return {
       buy: replaceVars(draft.buy_url_template, "{base_url}?go=buyitem&id={buy_item_id}&qty={buy_qty}"),
@@ -80,6 +110,10 @@ export function ConfigForm({
         draft.sell_mode === "all_crops"
           ? "{base_url}?go=sellallusercrops"
           : "{base_url}?go=sellitem&id={sell_item_id}&qty={sell_qty}"
+      ),
+      sacrifice: replaceVars(
+        draft.sacrifice_url_template,
+        "{base_url}?go=sacrificeitem&item={sacrifice_item}&amt={sacrifice_qty}&special={sacrifice_special}"
       ),
     };
   }, [draft]);
@@ -92,6 +126,9 @@ export function ConfigForm({
       crop_name: preset.name,
       buy_item_id: preset.seed_id ?? preset.buy_item_id,
       wait_seconds: preset.wait_seconds,
+      ...(prev.sacrifice_item === "" || prev.sacrifice_item === prev.crop_name
+        ? { sacrifice_item: preset.name }
+        : {}),
       ...(resolvedCropId != null
         ? { sell_item_id: resolvedCropId }
         : { sell_mode: "all_crops" }),
@@ -107,15 +144,20 @@ export function ConfigForm({
       buy_item_id: Number(draft.buy_item_id),
       buy_qty: Number(draft.buy_qty),
       wait_seconds: Number(draft.wait_seconds),
+      auto_action: draft.auto_action,
       sell_mode: draft.sell_mode,
       sell_item_id: Number(draft.sell_item_id),
       sell_qty: Number(draft.sell_qty),
       sell_every_cycles: Number(draft.sell_every_cycles),
+      sacrifice_item: draft.sacrifice_item,
+      sacrifice_qty: Number(draft.sacrifice_qty),
+      sacrifice_special: Number(draft.sacrifice_special),
       base_url: draft.base_url,
       buy_url_template: draft.buy_url_template,
       plant_url_template: draft.plant_url_template,
       harvest_url_template: draft.harvest_url_template,
       sell_url_template: draft.sell_url_template,
+      sacrifice_url_template: draft.sacrifice_url_template,
       recalculate_timer: recalcTimer,
     });
     setRecalcTimer(false);
@@ -295,7 +337,7 @@ export function ConfigForm({
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-300">
-            Auto-Sell Every N Cycles (0 = off)
+            Auto-Action Every N Cycles (0 = off)
           </label>
           <input
             type="number"
@@ -306,45 +348,137 @@ export function ConfigForm({
           />
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">Sell Mode</label>
-          <select
-            value={draft.sell_mode}
-            onChange={(e) =>
-              setDraft({ ...draft, sell_mode: e.target.value as "item" | "all_crops" })
-            }
-            className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white focus:border-emerald-500 focus:outline-none sm:min-h-0 sm:text-sm"
-          >
-            <option value="item">Sell Specific Crop ID (sellitem)</option>
-            <option value="all_crops">Sell All User Crops (sellallusercrops)</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">
-            Sell Item ID
+        <div className="sm:col-span-2 lg:col-span-3">
+          <label className="mb-1.5 block text-xs font-medium text-slate-300">
+            Auto-Action When Cycle Hits N (Default: Sell)
           </label>
-          <input
-            type="number"
-            min={1}
-            disabled={draft.sell_mode === "all_crops"}
-            value={draft.sell_item_id}
-            onChange={(e) => setDraft({ ...draft, sell_item_id: Number(e.target.value) })}
-            className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white disabled:opacity-40 focus:border-emerald-500 focus:outline-none sm:min-h-0 sm:text-sm"
-          />
+          <div className="grid grid-cols-2 gap-2 sm:inline-flex">
+            <button
+              type="button"
+              onClick={() => setDraft({ ...draft, auto_action: "sell" })}
+              className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer sm:min-h-0 ${
+                draft.auto_action === "sell"
+                  ? "bg-violet-500 text-slate-950"
+                  : "bg-slate-950 text-slate-300 ring-1 ring-slate-700 hover:bg-slate-800"
+              }`}
+            >
+              Sell Crops (Default)
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraft({ ...draft, auto_action: "sacrifice" })}
+              className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer sm:min-h-0 ${
+                draft.auto_action === "sacrifice"
+                  ? "bg-fuchsia-500 text-slate-950"
+                  : "bg-slate-950 text-slate-300 ring-1 ring-slate-700 hover:bg-slate-800"
+              }`}
+            >
+              Sacrifice Item
+            </button>
+          </div>
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">Sell Qty</label>
-          <input
-            type="number"
-            min={1}
-            disabled={draft.sell_mode === "all_crops"}
-            value={draft.sell_qty}
-            onChange={(e) => setDraft({ ...draft, sell_qty: Number(e.target.value) })}
-            className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white disabled:opacity-40 focus:border-emerald-500 focus:outline-none sm:min-h-0 sm:text-sm"
-          />
-        </div>
+        {draft.auto_action === "sell" ? (
+          <>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">Sell Mode</label>
+              <select
+                value={draft.sell_mode}
+                onChange={(e) =>
+                  setDraft({ ...draft, sell_mode: e.target.value as "item" | "all_crops" })
+                }
+                className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white focus:border-emerald-500 focus:outline-none sm:min-h-0 sm:text-sm"
+              >
+                <option value="item">Sell Specific Crop ID (sellitem)</option>
+                <option value="all_crops">Sell All User Crops (sellallusercrops)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                Sell Item ID
+              </label>
+              <input
+                type="number"
+                min={1}
+                disabled={draft.sell_mode === "all_crops"}
+                value={draft.sell_item_id}
+                onChange={(e) => setDraft({ ...draft, sell_item_id: Number(e.target.value) })}
+                className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white disabled:opacity-40 focus:border-emerald-500 focus:outline-none sm:min-h-0 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">Sell Qty</label>
+              <input
+                type="number"
+                min={1}
+                disabled={draft.sell_mode === "all_crops"}
+                value={draft.sell_qty}
+                onChange={(e) => setDraft({ ...draft, sell_qty: Number(e.target.value) })}
+                className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white disabled:opacity-40 focus:border-emerald-500 focus:outline-none sm:min-h-0 sm:text-sm"
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                Sacrifice Item Name
+              </label>
+              <input
+                type="text"
+                placeholder={`Auto (${draft.crop_name || "Crop Name"})`}
+                value={draft.sacrifice_item}
+                onChange={(e) => setDraft({ ...draft, sacrifice_item: e.target.value })}
+                className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white focus:border-fuchsia-500 focus:outline-none sm:min-h-0 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                Sacrifice Qty (amt)
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={draft.sacrifice_qty}
+                onChange={(e) => setDraft({ ...draft, sacrifice_qty: Number(e.target.value) })}
+                className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white focus:border-fuchsia-500 focus:outline-none sm:min-h-0 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                Special Flag (special)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={draft.sacrifice_special}
+                onChange={(e) => setDraft({ ...draft, sacrifice_special: Number(e.target.value) })}
+                className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white focus:border-fuchsia-500 focus:outline-none sm:min-h-0 sm:text-sm"
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                Sacrifice API URL / Template{" "}
+                <span className="text-slate-400">(optional — leave blank for any crop default)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="{base_url}?go=sacrificeitem&item={sacrifice_item}&amt={sacrifice_qty}&special={sacrifice_special}"
+                value={draft.sacrifice_url_template}
+                onChange={(e) => setDraft({ ...draft, sacrifice_url_template: e.target.value })}
+                className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white focus:border-fuchsia-500 focus:outline-none sm:min-h-0 sm:text-sm"
+              />
+              <p className="mt-1.5 break-all font-mono text-[11px] text-fuchsia-300">
+                Resolved: {previewUrls.sacrifice}
+              </p>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Advanced Endpoint Templates */}
@@ -366,7 +500,7 @@ export function ConfigForm({
             <p className="text-slate-400">
               Leave templates empty to use standard Farm RPG endpoints. Supported placeholders:{" "}
               <code className="break-words text-emerald-300">
-                {"{base_url} {farm_id} {buy_item_id} {buy_qty} {sell_item_id} {sell_qty}"}
+                {"{base_url} {farm_id} {buy_item_id} {buy_qty} {sell_item_id} {sell_qty} {sacrifice_item} {sacrifice_qty} {sacrifice_special}"}
               </code>
             </p>
 
@@ -410,7 +544,7 @@ export function ConfigForm({
                   className="min-h-[40px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-base text-white focus:border-emerald-500 focus:outline-none sm:min-h-0 sm:text-xs"
                 />
               </div>
-              <div className="md:col-span-2">
+              <div>
                 <label className="mb-1 block text-slate-300">Sell URL Template</label>
                 <input
                   type="text"
@@ -418,6 +552,16 @@ export function ConfigForm({
                   value={draft.sell_url_template}
                   onChange={(e) => setDraft({ ...draft, sell_url_template: e.target.value })}
                   className="min-h-[40px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-base text-white focus:border-emerald-500 focus:outline-none sm:min-h-0 sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-300">Sacrifice URL Template</label>
+                <input
+                  type="text"
+                  placeholder="{base_url}?go=sacrificeitem&item={sacrifice_item}&amt={sacrifice_qty}&special={sacrifice_special}"
+                  value={draft.sacrifice_url_template}
+                  onChange={(e) => setDraft({ ...draft, sacrifice_url_template: e.target.value })}
+                  className="min-h-[40px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-base text-white focus:border-fuchsia-500 focus:outline-none sm:min-h-0 sm:text-xs"
                 />
               </div>
             </div>
@@ -433,7 +577,16 @@ export function ConfigForm({
                 <span className="text-amber-400">HARVEST:</span> {previewUrls.harvest}
               </div>
               <div>
-                <span className="text-violet-400">SELL:</span> {previewUrls.sell}
+                <span className="text-violet-400">
+                  SELL{draft.auto_action === "sell" ? " (ACTIVE)" : ""}:
+                </span>{" "}
+                {previewUrls.sell}
+              </div>
+              <div>
+                <span className="text-fuchsia-400">
+                  SACRIFICE{draft.auto_action === "sacrifice" ? " (ACTIVE)" : ""}:
+                </span>{" "}
+                {previewUrls.sacrifice}
               </div>
             </div>
           </div>
@@ -456,7 +609,7 @@ export function ConfigForm({
           {isDirty && (
             <button
               type="button"
-              onClick={() => setDraft(config)}
+              onClick={() => setDraft(normalizedConfig)}
               className="min-h-[42px] w-full rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 cursor-pointer sm:min-h-0 sm:w-auto"
             >
               Discard

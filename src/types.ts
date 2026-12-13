@@ -17,6 +17,7 @@ export interface ResolvedUrls {
   plant_url: string;
   harvest_url: string;
   sell_url: string;
+  sacrifice_url?: string;
 }
 
 export interface PlantConfig {
@@ -27,15 +28,20 @@ export interface PlantConfig {
   buy_item_id: number;
   buy_qty: number;
   wait_seconds: number;
+  auto_action: "sell" | "sacrifice";
   sell_mode: "item" | "all_crops";
   sell_item_id: number;
   sell_qty: number;
   sell_every_cycles: number;
+  sacrifice_item: string;
+  sacrifice_qty: number;
+  sacrifice_special: number;
   base_url: string;
   buy_url_template: string;
   plant_url_template: string;
   harvest_url_template: string;
   sell_url_template: string;
+  sacrifice_url_template: string;
   updated_at?: string | null;
   resolved_urls?: ResolvedUrls;
   presets?: CropPreset[];
@@ -56,9 +62,12 @@ export interface PlantState {
     | "growing"
     | "harvesting"
     | "selling"
+    | "sacrificing"
+    | "maintenance"
     | "paused"
     | "error";
   enabled: boolean;
+  auto_action?: "sell" | "sacrifice";
   cycle_count: number;
   total_cycles: number;
   sell_every_cycles: number;
@@ -141,7 +150,7 @@ export interface FishConfig {
 }
 
 export interface FishState {
-  phase: "idle" | "fishing" | "buying" | "selling" | "paused" | "error";
+  phase: "idle" | "fishing" | "buying" | "selling" | "maintenance" | "paused" | "error";
   enabled: boolean;
   cycle_count: number;
   total_cycles: number;
@@ -206,7 +215,7 @@ export interface ExploreConfig {
 }
 
 export interface ExploreState {
-  phase: "idle" | "exploring" | "crafting" | "held" | "paused" | "error";
+  phase: "idle" | "exploring" | "crafting" | "held" | "maintenance" | "paused" | "error";
   enabled: boolean;
   cycle_count: number;
   total_cycles: number;
@@ -273,7 +282,7 @@ export interface InventoryItem {
 }
 
 export interface CraftState {
-  phase: "idle" | "scanning" | "buying" | "crafting" | "selling" | "waiting" | "paused" | "error";
+  phase: "idle" | "scanning" | "buying" | "crafting" | "selling" | "waiting" | "maintenance" | "paused" | "error";
   enabled: boolean;
   total_cycles: number;
   total_crafted: number;
@@ -287,11 +296,31 @@ export interface CraftState {
   db_stats: DbStats;
 }
 
+export interface MaintenanceStatus {
+  enabled: boolean;
+  active: boolean;
+  start: string;
+  end: string;
+  timezone: string;
+  tz_abbr: string;
+  window_label: string;
+  server_time_str: string;
+  ends_at: string | null;
+  next_start_at: string | null;
+  next_end_at: string | null;
+  seconds_until_change: number | null;
+}
+
 export interface AppSettings {
   has_db_cookie: boolean;
   has_env_cookie: boolean;
   cookie_source: "database" | "env" | "missing";
   user_agent: string;
+  maintenance_enabled?: boolean;
+  maintenance_start?: string;
+  maintenance_end?: string;
+  maintenance_tz?: string;
+  maintenance_status?: MaintenanceStatus;
   updated_at: string | null;
 }
 
@@ -333,6 +362,7 @@ export type PlantAction =
   | "pause"
   | "harvest_now"
   | "sell_now"
+  | "sacrifice_now"
   | "buy_now"
   | "plant_now"
   | "reset_timer"

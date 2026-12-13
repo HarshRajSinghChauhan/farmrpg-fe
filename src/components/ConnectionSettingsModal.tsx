@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
-import { KeyRound, Server, X } from "lucide-react";
+import { Clock, KeyRound, Server, X } from "lucide-react";
 import type { AppSettings } from "../types";
+
+interface SessionSettingsPayload {
+  farmrpg_cookie?: string;
+  user_agent?: string;
+  maintenance_enabled?: boolean;
+  maintenance_start?: string;
+  maintenance_end?: string;
+  maintenance_tz?: string;
+}
 
 interface ConnectionSettingsModalProps {
   open: boolean;
@@ -9,7 +18,7 @@ interface ConnectionSettingsModalProps {
   settings: AppSettings | null;
   onClose: () => void;
   onSaveConnection: (nextApiBase: string, nextSecret: string) => void;
-  onSaveSession: (payload: { farmrpg_cookie?: string; user_agent?: string }) => Promise<void>;
+  onSaveSession: (payload: SessionSettingsPayload) => Promise<void>;
 }
 
 export function ConnectionSettingsModal({
@@ -25,6 +34,12 @@ export function ConnectionSettingsModal({
   const [secretInput, setSecretInput] = useState(secret);
   const [cookieInput, setCookieInput] = useState("");
   const [uaInput, setUaInput] = useState(settings?.user_agent || "");
+  const [maintEnabled, setMaintEnabled] = useState<boolean>(
+    settings?.maintenance_enabled ?? true
+  );
+  const [maintStart, setMaintStart] = useState(settings?.maintenance_start || "23:58");
+  const [maintEnd, setMaintEnd] = useState(settings?.maintenance_end || "00:12");
+  const [maintTz, setMaintTz] = useState(settings?.maintenance_tz || "America/Chicago");
   const [savingSession, setSavingSession] = useState(false);
   const [sessionMsg, setSessionMsg] = useState<string | null>(null);
 
@@ -33,8 +48,21 @@ export function ConnectionSettingsModal({
     setUrlInput(apiBase);
     setSecretInput(secret);
     setUaInput(settings?.user_agent || "");
+    setMaintEnabled(settings?.maintenance_enabled ?? true);
+    setMaintStart(settings?.maintenance_start || "23:58");
+    setMaintEnd(settings?.maintenance_end || "00:12");
+    setMaintTz(settings?.maintenance_tz || "America/Chicago");
     setSessionMsg(null);
-  }, [open, apiBase, secret, settings?.user_agent]);
+  }, [
+    open,
+    apiBase,
+    secret,
+    settings?.user_agent,
+    settings?.maintenance_enabled,
+    settings?.maintenance_start,
+    settings?.maintenance_end,
+    settings?.maintenance_tz,
+  ]);
 
   if (!open) return null;
 
@@ -49,15 +77,19 @@ export function ConnectionSettingsModal({
     setSavingSession(true);
     setSessionMsg(null);
     try {
-      const payload: { farmrpg_cookie?: string; user_agent?: string } = {
+      const payload: SessionSettingsPayload = {
         user_agent: uaInput,
+        maintenance_enabled: maintEnabled,
+        maintenance_start: maintStart,
+        maintenance_end: maintEnd,
+        maintenance_tz: maintTz,
       };
       if (cookieInput.trim()) {
         payload.farmrpg_cookie = cookieInput.trim();
       }
       await onSaveSession(payload);
       setCookieInput("");
-      setSessionMsg("Saved to Postgres. Takes effect on next request.");
+      setSessionMsg("Saved to Postgres. Takes effect immediately.");
     } catch (err) {
       setSessionMsg(err instanceof Error ? err.message : "Failed to save session");
     } finally {
@@ -174,6 +206,94 @@ export function ConnectionSettingsModal({
               placeholder="Uses default Chrome User-Agent if blank"
               className="min-h-[42px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white focus:border-sky-500 focus:outline-none sm:min-h-0 sm:text-xs"
             />
+          </div>
+
+          <hr className="border-slate-800" />
+
+          {/* Daily Maintenance Break Auto-Pause */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
+                <Clock className="h-3.5 w-3.5" />
+                Daily Maintenance Auto-Pause
+              </span>
+              {settings?.maintenance_status && (
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                    settings.maintenance_status.active
+                      ? "bg-amber-500/20 text-amber-300"
+                      : "bg-slate-800 text-slate-300"
+                  }`}
+                >
+                  {settings.maintenance_status.active ? "Active Now" : "Standby"}
+                </span>
+              )}
+            </div>
+
+            <label className="inline-flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer sm:items-center">
+              <input
+                type="checkbox"
+                checked={maintEnabled}
+                onChange={(e) => setMaintEnabled(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-700 bg-slate-950 accent-amber-500 sm:mt-0"
+              />
+              <span>
+                Pause all 4 workers before maintenance &amp; resume in-place afterward
+              </span>
+            </label>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">Pause At (24h)</label>
+                <input
+                  type="text"
+                  value={maintStart}
+                  disabled={!maintEnabled}
+                  onChange={(e) => setMaintStart(e.target.value)}
+                  placeholder="23:58"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-base text-white disabled:opacity-40 focus:border-amber-500 focus:outline-none sm:min-h-0 sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">Resume At (24h)</label>
+                <input
+                  type="text"
+                  value={maintEnd}
+                  disabled={!maintEnabled}
+                  onChange={(e) => setMaintEnd(e.target.value)}
+                  placeholder="00:12"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-base text-white disabled:opacity-40 focus:border-amber-500 focus:outline-none sm:min-h-0 sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">Server Timezone</label>
+                <input
+                  type="text"
+                  value={maintTz}
+                  disabled={!maintEnabled}
+                  onChange={(e) => setMaintTz(e.target.value)}
+                  placeholder="America/Chicago"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-base text-white disabled:opacity-40 focus:border-amber-500 focus:outline-none sm:min-h-0 sm:text-xs"
+                />
+              </div>
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              Farm RPG resets daily at <strong>00:00–00:10 CT</strong> (US Central). Default{" "}
+              <code className="text-amber-300">23:58–00:12 America/Chicago</code> pauses 2m
+              before and resumes 2m after. Active crop timers keep their{" "}
+              <code>harvest_at</code> and harvest immediately on resume if overdue.
+              {settings?.maintenance_status?.server_time_str && (
+                <>
+                  {" "}
+                  Current server time:{" "}
+                  <strong className="text-slate-200">
+                    {settings.maintenance_status.server_time_str}
+                  </strong>
+                  .
+                </>
+              )}
+            </p>
           </div>
 
           {sessionMsg && <p className="text-xs text-emerald-300">{sessionMsg}</p>}
